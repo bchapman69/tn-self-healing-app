@@ -28,6 +28,11 @@ public static class MockEndpoints
 
     private static IResult StartSession(MockState state, MockDevice device, SessionStartRequest request)
     {
+        if (string.IsNullOrWhiteSpace(request.RequestId))
+        {
+            return BadRequest("requestId is required");
+        }
+
         if (!state.ReadManifest().Playbooks.Any(p => p.Id == request.PlaybookId))
         {
             return BadRequest("unknown playbookId");
@@ -36,6 +41,12 @@ public static class MockEndpoints
         var now = state.Clock.GetUtcNow();
         lock (state.Gate)
         {
+            // A repeated requestId is a retry or a replay: return the original, count nothing.
+            if (device.StartsByRequestId.TryGetValue(request.RequestId, out var original))
+            {
+                return Json(new SessionStartResponse(original.SessionId, original.TicketId), RewstJsonContext.Default.SessionStartResponse);
+            }
+
             device.Starts.RemoveAll(t => t <= now.AddDays(-1));
 
             // A device that reaches the daily cap is disabled; spec: reviewed by a person before re-enabling.
@@ -63,6 +74,7 @@ public static class MockEndpoints
                 OccurredAt = request.OccurredAt,
             };
             state.Sessions[session.SessionId] = session;
+            device.StartsByRequestId[request.RequestId] = session;
             return Json(new SessionStartResponse(session.SessionId, session.TicketId), RewstJsonContext.Default.SessionStartResponse);
         }
     }
