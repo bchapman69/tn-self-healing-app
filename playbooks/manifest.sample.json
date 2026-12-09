@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "minClientVersion": "1.0.0",
+  "playbooks": [
+    {
+      "id": "outlook.restart",
+      "label": "Outlook won't open or is frozen",
+      "category": "Email and Office",
+      "offline": false,
+      "timeoutSec": 90,
+      "cw": { "type": "Break-Fix", "subType": "Software - MS Office", "item": "Outlook - Other" },
+      "steps": [
+        { "say": "Closing Outlook", "run": "local", "script": "outlook-close.ps1" },
+        { "say": "Clearing the temporary cache", "run": "local", "script": "outlook-cache.ps1" },
+        { "say": "Reopening Outlook", "run": "local", "script": "outlook-open.ps1" }
+      ]
+    }
+  ]
+}

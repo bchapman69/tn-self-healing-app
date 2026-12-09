@@ -1,0 +1,6 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TnSelfHealing.App.MainWindow"
+        Title="TN Self Healing"
+        Width="480" Height="360">
+</Window>

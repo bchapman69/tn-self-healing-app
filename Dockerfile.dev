@@ -1,0 +1,13 @@
+FROM mcr.microsoft.com/dotnet/sdk:8.0
+ARG UID=1000
+ARG GID=1000
+# .NET named mutexes (used by NuGet) fail for a uid with no passwd entry, so the host's uid gets a real user.
+RUN (getent group "$GID" >/dev/null || groupadd -g "$GID" dev) \
+    && useradd -m -d /home/dev -u "$UID" -g "$GID" -s /bin/bash dev \
+    && mkdir -p /nuget && chown "$UID:$GID" /nuget
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+    DOTNET_NOLOGO=1 \
+    NUGET_PACKAGES=/nuget \
+    HOME=/home/dev \
+    DOTNET_CLI_HOME=/home/dev
+WORKDIR /src

@@ -1,0 +1,19 @@
+name: tn-self-healing
+
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+      args:
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+    user: "${UID:-1000}:${GID:-1000}"
+    command: sleep infinity
+    working_dir: /src
+    volumes:
+      - .:/src
+      - nuget-cache:/nuget
+
+volumes:
+  nuget-cache:
