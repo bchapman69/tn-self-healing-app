@@ -1,6 +1,115 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:TnSelfHealing.App.ViewModels"
         x:Class="TnSelfHealing.App.MainWindow"
+        x:DataType="vm:MainViewModel"
         Title="TN Self Healing"
-        Width="480" Height="360">
+        Width="520" Height="600" MinWidth="420" MinHeight="480"
+        WindowStartupLocation="CenterScreen">
+  <ScrollViewer>
+    <StackPanel Margin="24" Spacing="16">
+
+      <!-- 1. Checking -->
+      <StackPanel IsVisible="{Binding IsChecking}" Spacing="12">
+        <TextBlock Text="Checking the connection…" FontSize="20" />
+        <ProgressBar IsIndeterminate="True" />
+      </StackPanel>
+
+      <!-- Not set up -->
+      <StackPanel IsVisible="{Binding IsNotSetUp}" Spacing="12">
+        <TextBlock Text="This PC isn't set up for self-healing." FontSize="20" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding PhoneLine}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding PhoneNumber}" FontSize="32" FontWeight="Bold" IsVisible="{Binding HasPhoneNumber}" />
+        <Button Content="Close" Command="{Binding CloseCommand}" IsDefault="True" />
+      </StackPanel>
+
+      <!-- 2. Pick the issue -->
+      <StackPanel IsVisible="{Binding IsPick}" Spacing="12">
+        <TextBlock Text="What's going wrong?" FontSize="20" />
+        <Border IsVisible="{Binding IsOffline}" Padding="12" CornerRadius="4" Background="#FFF4CE">
+          <TextBlock Text="{Binding OfflineBanner}" TextWrapping="Wrap" Foreground="#3B2F00" />
+        </Border>
+        <StackPanel IsVisible="{Binding HasNoFixes}" Spacing="8">
+          <TextBlock Text="{Binding NoFixesText}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding PhoneLine}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding PhoneNumber}" FontSize="32" FontWeight="Bold" IsVisible="{Binding HasPhoneNumber}" />
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding Groups}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:PlaybookGroup">
+              <StackPanel Spacing="6" Margin="0,0,0,12">
+                <TextBlock Text="{Binding Category}" FontWeight="SemiBold" />
+                <ItemsControl ItemsSource="{Binding Choices}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PlaybookChoice">
+                      <Button Content="{Binding Label}" Command="{Binding Choose}" CommandParameter="{Binding Entry}"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <!-- 3. Confirm contact -->
+      <StackPanel IsVisible="{Binding IsContact}" Spacing="8">
+        <TextBlock Text="Is this the best way to reach you?" FontSize="20" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding SelectedLabel}" Opacity="0.7" TextWrapping="Wrap" />
+        <TextBlock Text="Your name" />
+        <TextBox Text="{Binding Name}" TabIndex="1" />
+        <TextBlock Text="Your email" />
+        <TextBox Text="{Binding Email}" TabIndex="2" />
+        <TextBlock Text="Your phone (optional)" />
+        <TextBox Text="{Binding Phone}" TabIndex="3" />
+        <TextBlock Text="Anything else the technician should know? (optional)" TextWrapping="Wrap" />
+        <TextBox Text="{Binding Description}" MaxLength="1000" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" TabIndex="4" />
+        <TextBlock Text="{Binding ContactError}" Foreground="#B00020" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="Back" Command="{Binding BackCommand}" TabIndex="6" />
+          <Button Content="Start" Command="{Binding SubmitContactCommand}" IsDefault="True" TabIndex="5" />
+        </StackPanel>
+      </StackPanel>
+
+      <!-- 4. Running -->
+      <StackPanel IsVisible="{Binding IsRunning}" Spacing="12">
+        <TextBlock Text="{Binding TicketText}" FontSize="20" TextWrapping="Wrap" />
+        <ItemsControl ItemsSource="{Binding Steps}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:StepViewModel">
+              <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,0,6">
+                <TextBlock Text="{Binding Glyph}" Width="20" FontSize="18" />
+                <TextBlock Text="{Binding Say}" />
+                <TextBlock Text="{Binding StateText}" Opacity="0.6" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding RunMessage}" TextWrapping="Wrap" />
+      </StackPanel>
+
+      <!-- 5. Did that fix it? -->
+      <StackPanel IsVisible="{Binding IsQuestion}" Spacing="12">
+        <TextBlock Text="{Binding TicketText}" TextWrapping="Wrap" Opacity="0.7" />
+        <TextBlock Text="Did that fix it?" FontSize="24" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="Yes" Command="{Binding AnswerYesCommand}" IsDefault="True" TabIndex="1" />
+          <Button Content="No" Command="{Binding AnswerNoCommand}" TabIndex="2" />
+        </StackPanel>
+      </StackPanel>
+
+      <!-- 6. Done -->
+      <StackPanel IsVisible="{Binding IsDone}" Spacing="12">
+        <TextBlock Text="{Binding DoneMessage}" FontSize="20" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding TicketLine}" TextWrapping="Wrap" IsVisible="{Binding HasTicketLine}" />
+        <StackPanel IsVisible="{Binding ShowPhone}" Spacing="8">
+          <TextBlock Text="{Binding PhoneLine}" TextWrapping="Wrap" IsVisible="{Binding !HasPhoneNumber}" />
+          <TextBlock Text="{Binding PhoneNumber}" FontSize="32" FontWeight="Bold" IsVisible="{Binding HasPhoneNumber}" />
+        </StackPanel>
+        <Button Content="Close" Command="{Binding CloseCommand}" IsDefault="True" />
+      </StackPanel>
+
+    </StackPanel>
+  </ScrollViewer>
 </Window>

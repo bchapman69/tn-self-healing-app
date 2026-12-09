@@ -3,6 +3,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Avalonia.Headless.XUnit" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -13,6 +14,7 @@
     <ProjectReference Include="..\..\mock-rewst\MockRewst.csproj" />
     <ProjectReference Include="..\..\src\TnSelfHealing.Core\TnSelfHealing.Core.csproj" />
     <ProjectReference Include="..\..\src\TnSelfHealing.Api\TnSelfHealing.Api.csproj" />
+    <ProjectReference Include="..\..\src\TnSelfHealing.App\TnSelfHealing.App.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\playbooks\manifest.sample.json" Link="manifest.sample.json" CopyToOutputDirectory="PreserveNewest" />

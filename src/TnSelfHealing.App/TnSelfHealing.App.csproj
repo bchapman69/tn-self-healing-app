@@ -3,6 +3,13 @@
     <OutputType>WinExe</OutputType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- LibraryImport (GetUserNameExW) generates unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <!-- Semicolon-separated certificate thumbprints that may sign scripts. Empty means every script
+         fails its signature check, which is the fail-closed state until the certificate exists. -->
+    <TnshPinnedThumbprints></TnshPinnedThumbprints>
   </PropertyGroup>
 
   <!-- Applies only to `dotnet publish -r win-x64`; the Linux build stays a plain JIT build. -->
@@ -16,10 +23,30 @@
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\TnSelfHealing.Core\TnSelfHealing.Core.csproj" />
     <ProjectReference Include="..\TnSelfHealing.Api\TnSelfHealing.Api.csproj" />
   </ItemGroup>
+
+  <!-- Debug builds carry the repo's scripts so the dev mode can find them; a release ships them with the installer. -->
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <Content Include="..\..\playbooks\scripts\*.ps1" Link="scripts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Compiles the pinned thumbprints into the app as a constant. -->
+  <Target Name="GeneratePinnedThumbprints" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <PinnedThumbprintsFile>$(IntermediateOutputPath)PinnedThumbprints.g.cs</PinnedThumbprintsFile>
+      <PinnedThumbprintsValue>$([System.Text.RegularExpressions.Regex]::Replace('$(TnshPinnedThumbprints)', '[^0-9A-Fa-f;]', ''))</PinnedThumbprintsValue>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(PinnedThumbprintsFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="namespace TnSelfHealing.App%3B;internal static class PinnedThumbprints { public const string Value = &quot;$(PinnedThumbprintsValue)&quot;%3B }" />
+    <ItemGroup>
+      <Compile Include="$(PinnedThumbprintsFile)" />
+      <FileWrites Include="$(PinnedThumbprintsFile)" />
+    </ItemGroup>
+  </Target>
 </Project>
