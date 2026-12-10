@@ -17,6 +17,15 @@
     <PublishAot>true</PublishAot>
     <PublishTrimmed>true</PublishTrimmed>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <StackTraceSupport>false</StackTraceSupport>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <IlcGenerateStackTraceData>false</IlcGenerateStackTraceData>
+    <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
+    <DebuggerSupport>false</DebuggerSupport>
+    <EventSourceSupport>false</EventSourceSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
   </PropertyGroup>
 
   <ItemGroup>
@@ -30,6 +39,13 @@
     <ProjectReference Include="..\TnSelfHealing.Core\TnSelfHealing.Core.csproj" />
     <ProjectReference Include="..\TnSelfHealing.Api\TnSelfHealing.Api.csproj" />
   </ItemGroup>
+
+  <!-- The app renders in software (Program.cs), so the ANGLE GL translation layer is dead weight in the publish output. -->
+  <Target Name="DropAngle" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'av_libglesv2.dll'" />
+    </ItemGroup>
+  </Target>
 
   <!-- Debug builds carry the repo's scripts so the dev mode can find them; a release ships them with the installer. -->
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">

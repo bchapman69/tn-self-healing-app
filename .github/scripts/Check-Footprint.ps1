@@ -148,7 +148,11 @@ finally {
 
 $summary = @('### Footprint', '', '| Measure | Result | Target | |', '| --- | --- | --- | --- |') + $rows
 $summary += ''
-$summary += "Shipped files: $($shipped.Count) ($($native.Count) beside the exe: $(($native | ForEach-Object Name) -join ', ')) plus $($scripts.Count) script(s)."
+$summary += 'Shipped files:'
+$summary += ''
+$summary += @($shipped + $scripts | Sort-Object Length -Descending | ForEach-Object { '- `{0}` {1:N2} MB' -f $_.Name, ($_.Length / 1MB) })
+$summary += ''
+$summary += "Totals: $($shipped.Count) ($($native.Count) beside the exe: $(($native | ForEach-Object Name) -join ', ')) plus $($scripts.Count) script(s)."
 $summary | ForEach-Object { Write-Host $_ }
 Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $summary
 if ($failures.Count -gt 0) { throw ("Footprint targets missed:`n" + ($failures -join "`n")) }
