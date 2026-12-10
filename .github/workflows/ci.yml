@@ -120,6 +120,8 @@ jobs:
           New-Item -ItemType Directory -Force artifacts/stage/scripts | Out-Null
           Get-ChildItem artifacts/app -File | Where-Object Extension -ne '.pdb' | Copy-Item -Destination artifacts/stage
           Copy-Item playbooks/scripts/*.ps1 artifacts/stage/scripts
+          # The package Ninja runs: the installer sits beside the exe, scripts in scripts\.
+          Copy-Item installer/*.ps1 artifacts/stage
 
       - uses: actions/upload-artifact@v4
         with:

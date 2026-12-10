@@ -85,7 +85,9 @@ BeforeAll {
         $outFile = [System.IO.Path]::GetTempFileName()
         $errFile = [System.IO.Path]::GetTempFileName()
         try {
-            $all = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "`"$Path`"") + $Arguments
+            # Start-Process joins the list with spaces, so a value with a space must carry its own quotes.
+            $quoted = @($Arguments | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } })
+            $all = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "`"$Path`"") + $quoted
             $process = Start-Process -FilePath $script:powershell -ArgumentList $all -Wait -PassThru -WindowStyle Hidden `
                 -RedirectStandardOutput $outFile -RedirectStandardError $errFile
             [pscustomobject]@{
@@ -205,7 +207,7 @@ Describe 'Install-TnSelfHealing.ps1' {
         }
 
         It 'exits 0 and prints the installed version on its own line' {
-            $first.ExitCode | Should -Be 0
+            $first.ExitCode | Should -Be 0 -Because "the script printed: $($first.Output)"
             $first.Output | Should -Match "(?m)^TNSH_INSTALLED_VERSION=$([regex]::Escape($expectedVersion))\s*$"
         }
 
@@ -309,7 +311,7 @@ Describe 'Install-TnSelfHealing.ps1' {
         }
 
         It 'works a second time and prints the version again' {
-            $second.ExitCode | Should -Be 0
+            $second.ExitCode | Should -Be 0 -Because "the script printed: $($second.Output)"
             $second.Output | Should -Match "(?m)^TNSH_INSTALLED_VERSION=$([regex]::Escape($expectedVersion))\s*$"
         }
 
@@ -341,7 +343,7 @@ Describe 'Install-TnSelfHealing.ps1' {
         It 'refuses a base URL that is not https, changes nothing and does not echo the token' {
             $result = Invoke-Script $installScript @('-DeviceToken', $token1, '-RewstBaseUrl', 'http://rewst.tnsh-test.invalid/')
 
-            $result.ExitCode | Should -Not -Be 0
+            $result.ExitCode | Should -Not -Be 0 -Because "the script printed: $($result.Output)"
             $result.Output | Should -Match 'https'
             $result.Output | Should -Not -Match ([regex]::Escape($token1))
             (Get-Item $keyPath).GetValue('DeviceToken') | Should -Be $token2
@@ -353,9 +355,9 @@ Describe 'Install-TnSelfHealing.ps1' {
                 $install = Invoke-Script $installScript @('-DeviceToken', $token2, '-RewstBaseUrl', $url)
                 $uninstall = Invoke-Script $uninstallScript @()
 
-                $install.ExitCode | Should -Be 3
+                $install.ExitCode | Should -Be 3 -Because "the script printed: $($install.Output)"
                 $install.Output | Should -Match 'app in use, retry later'
-                $uninstall.ExitCode | Should -Be 3
+                $uninstall.ExitCode | Should -Be 3 -Because "the script printed: $($uninstall.Output)"
                 $uninstall.Output | Should -Match 'app in use, retry later'
                 Test-Path -LiteralPath $installedExe | Should -BeTrue
                 @(Get-ScheduledTask -TaskName $taskName).Count | Should -Be 1
@@ -371,7 +373,7 @@ Describe 'Uninstall-TnSelfHealing.ps1' {
     It 'removes the folder, key, task and shortcut and exits 0' {
         $result = Invoke-Script $uninstallScript @()
 
-        $result.ExitCode | Should -Be 0
+        $result.ExitCode | Should -Be 0 -Because "the script printed: $($result.Output)"
         Test-Path -LiteralPath $installDir | Should -BeFalse
         Test-Path $keyPath | Should -BeFalse
         Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
@@ -386,13 +388,13 @@ Describe 'Uninstall-TnSelfHealing.ps1' {
     It 'exits 0 when everything is already gone' {
         $result = Invoke-Script $uninstallScript @()
 
-        $result.ExitCode | Should -Be 0
+        $result.ExitCode | Should -Be 0 -Because "the script printed: $($result.Output)"
     }
 
     It 'can install again after an uninstall' {
         $result = Invoke-Script $installScript @('-DeviceToken', $token1, '-RewstBaseUrl', $url)
 
-        $result.ExitCode | Should -Be 0
+        $result.ExitCode | Should -Be 0 -Because "the script printed: $($result.Output)"
         Test-Path -LiteralPath $installedExe | Should -BeTrue
     }
 }
