@@ -121,8 +121,8 @@ BeforeAll {
             ([System.Text.Encoding]::Unicode.GetString($bytes).Contains($Text))
     }
 
-    # Write rights for the bits that matter: write data/append/EA/attributes, delete, change permissions, take ownership.
-    $script:writeBits = 0xD0116
+    # Write rights for the bits that matter: write data/append/EA/attributes, delete, delete-child, change permissions, take ownership.
+    $script:writeBits = 0xD0156
     $script:genericWriteBits = 0x50000000
 
     # Save whatever is installed so the machine ends as it began.
@@ -236,10 +236,13 @@ Describe 'Install-TnSelfHealing.ps1' {
 
         It 'gives the files the same protection, so users cannot write the exe or the scripts' {
             foreach ($path in $installedExe, (Join-Path $installDir 'NetworkReset.ps1'), (Join-Path $installDir 'scripts\x.ps1'), (Join-Path $installDir 'logs')) {
-                $rules = @(Get-AccessSummary (Get-Acl -LiteralPath $path).Access)
+                $acl = Get-Acl -LiteralPath $path
+                $acl.AreAccessRulesProtected | Should -BeFalse -Because $path
+                $rules = @(Get-AccessSummary $acl.Access)
+                ($rules | Sort-Object Sid | ForEach-Object { $_.Sid }) -join ',' | Should -Be 'S-1-5-18,S-1-5-32-544,S-1-5-32-545' -Because $path
+                ($rules | Where-Object { $_.Type -ne 'Allow' }) | Should -BeNullOrEmpty -Because $path
                 $users = @($rules | Where-Object Sid -eq 'S-1-5-32-545')
                 ($users | Where-Object { ($_.Mask -band $writeBits) -ne 0 }) | Should -BeNullOrEmpty -Because $path
-                (Get-Acl -LiteralPath $path).AreAccessRulesProtected | Should -BeFalse -Because $path
             }
         }
 
@@ -347,6 +350,29 @@ Describe 'Install-TnSelfHealing.ps1' {
             $result.Output | Should -Match 'https'
             $result.Output | Should -Not -Match ([regex]::Escape($token1))
             (Get-Item $keyPath).GetValue('DeviceToken') | Should -Be $token2
+        }
+
+        It 'refuses with exit 3 and leaves the old install whole when the exe is locked but no app process is found' {
+            Set-Content -LiteralPath (Join-Path $installDir 'scripts\keep.ps1') -Value 'exit 0' -Encoding Ascii
+            $lock = [System.IO.File]::Open($installedExe, 'Open', 'Read', 'Read')
+            try {
+                $result = Invoke-Script $installScript @('-DeviceToken', $token2, '-RewstBaseUrl', $url)
+
+                $result.ExitCode | Should -Be 3 -Because "the script printed: $($result.Output)"
+                $result.Output | Should -Match 'app in use, retry later'
+                Test-Path -LiteralPath (Join-Path $installDir 'scripts\keep.ps1') | Should -BeTrue
+            } finally {
+                $lock.Dispose()
+                Remove-Item -LiteralPath (Join-Path $installDir 'scripts\keep.ps1') -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'refuses a base URL with a space in it' {
+            $result = Invoke-Script $installScript @('-DeviceToken', $token1, '-RewstBaseUrl', 'https://a b')
+
+            $result.ExitCode | Should -Be 1 -Because "the script printed: $($result.Output)"
+            $result.Output | Should -Match 'https'
+            $result.Output | Should -Not -Match ([regex]::Escape($token1))
         }
 
         It 'refuses with exit 3 and "app in use" while the app runs, and the uninstaller does the same' {

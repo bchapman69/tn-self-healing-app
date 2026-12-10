@@ -29,15 +29,15 @@ Each item is tagged:
    Expect: runs as SYSTEM, "Run with highest privileges", no triggers, one action running `powershell.exe` with `-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\Program Files\ThrottleNet\SelfHealing\NetworkReset.ps1"`.
 6. **CI / VM** Look at the public desktop.
    Expect: a "TN Self Healing" shortcut next to the LogMeIn icon. Double-clicking it, as the standard user, opens the app without a UAC prompt.
-7. **CI** Run the same install job again from Ninja (an update).
-   Expect: it succeeds with the same version line. If the app is open at the time, the job fails with `app in use, retry later` (exit 3) and the app stays open. Close the app and retry.
+7. **CI / VM** Run the same install job again from Ninja (an update). CI proves the update on a runner; the Ninja rerun and the app-open case are VM-only.
+   Expect: it succeeds with the same version line. If the app is open at the time, the job fails with `app in use, retry later` (exit 3), the app stays open and the old install is left whole. Close the app and retry.
 
 ## B. Footprint (Phase 1)
 
 8. **CI / VM** Installed size: add up `C:\Program Files\ThrottleNet\SelfHealing` (right-click, Properties, "Size on disk" is higher than "Size"; use "Size").
    Expect: 30 MB or less. CI measures the published build; the VM confirms the installed folder.
 9. **VM** Memory while open: open the app, go to the main screen, open Task Manager, Details tab, find `TnSelfHealing.App.exe`, read "Memory (active private working set)". Wait a minute.
-   Expect: 100 MB or less on a real desktop.
+   Expect: 100 MB or less on a real desktop. This is a different measure from CI, which reports the larger peak working set, so do not compare the two numbers directly.
 10. **VM** Cold start: reboot the VM, log in, wait two minutes, start a stopwatch, double-click the shortcut, stop when the first screen is drawn.
     Expect: 2 seconds or less. Repeat three times; report the worst.
 11. **CI / VM** No leftover process: close the window with the X button, wait 5 seconds, look in Task Manager (Details) for `TnSelfHealing.App.exe`, `powershell.exe` started by it, or `LogMeIn` processes the app started.
@@ -45,6 +45,8 @@ Each item is tagged:
 
 ## C. Signing (Phase 1: signature handling)
 
+12a. **VM** On a signed build, right-click `NetworkReset.ps1`, `Install-TnSelfHealing.ps1` and `Uninstall-TnSelfHealing.ps1` (in the package and in the install folder), Properties, Digital Signatures.
+    Expect: each shows a signature from ThrottleNet's certificate, and "This digital signature is OK".
 12. **VM** Install a **signed** build (CI run with the signing secrets). Run any playbook button end to end.
     Expect: the diagnostics script runs and its output appears as a ticket note.
 13. **CI / VM** Break a script. As admin, open `C:\Program Files\ThrottleNet\SelfHealing\scripts\diag-collect.ps1` and change one character (or delete the signature block at the bottom). Run the playbook from the app.
@@ -73,6 +75,7 @@ Each item is tagged:
     `schtasks /Run /TN "TN Self Healing Network Reset"`.
     Expect: "SUCCESS: Attempted to run the scheduled task". Then read
     `C:\Program Files\ThrottleNet\SelfHealing\logs\network-reset.log`: timestamped lines for the five steps and a note that a restart is needed to finish the Winsock reset. The PC does not restart.
+    On a VM with a static IP, or where no DHCP server answers, `ipconfig /release` or `/renew` fails, the log shows `[ERROR]` for that step, the other steps still run, and the task's last result is 1 (not 0). That is intended: the network was not brought back. On a normal DHCP network expect last result 0.
 22. **VM** As the same standard user, try each of these.
     - `schtasks /Change /TN "TN Self Healing Network Reset" /DISABLE`
     - `schtasks /Delete /TN "TN Self Healing Network Reset" /F`
@@ -80,15 +83,15 @@ Each item is tagged:
     - Delete the log file.
 
     Expect: every one is refused with "Access is denied". (This is the Phase 3 item "a standard user can trigger the reset task but cannot edit the task or its script". CI proves the task's permissions and the folder ACL; only the VM proves them for a real standard user.)
-23. **CI / VM** Run the task twice in a row.
+23. **VM** Run the task twice in a row. (CI mocks the reset, so only the VM runs the real task.)
     Expect: both runs work; the log has two sets of lines.
 
 ## F. Uninstall
 
 24. **VM** Run `Uninstall-TnSelfHealing.ps1` from Ninja as SYSTEM (or from an elevated prompt).
     Expect: output `TNSH_UNINSTALLED`; the install folder, registry key, scheduled task and desktop shortcut are gone; the LogMeIn icon is untouched. Running it again also succeeds.
-25. **VM** In Rewst, disable the VM's token. (The uninstall script does not do this.)
-    Expect: a call from a leftover app, if you reinstall the old build, is rejected.
+25. **VM** In Rewst, disable the VM's token. (The uninstall script does not do this.) Start the app first (reinstall if you already uninstalled), then run a playbook.
+    Expect: the call is rejected and the app escalates to the LogMeIn handoff.
 
 ## What only the VM can prove
 

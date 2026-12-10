@@ -46,8 +46,9 @@ try {
         Stop-Install 2 'must run as SYSTEM or an elevated administrator'
     }
 
-    if ($RewstBaseUrl -notmatch '^https://[^/\s]+') {
-        Stop-Install 1 'RewstBaseUrl must start with https://'
+    $baseUri = $null
+    if (-not ([Uri]::TryCreate($RewstBaseUrl, [UriKind]::Absolute, [ref]$baseUri) -and $baseUri.Scheme -eq 'https')) {
+        Stop-Install 1 'RewstBaseUrl must be a valid https:// URL'
     }
 
     $packageExe = Join-Path $PSScriptRoot $AppExeName
@@ -65,6 +66,18 @@ try {
     if ($running) {
         # Never end a user's session to update; Rewst retries.
         Stop-Install 3 'app in use, retry later'
+    }
+
+    # The process check above can miss a late launch, or a file held open by something else. An exclusive
+    # open of the exe, before anything is changed, turns that into "app in use" instead of a half-updated
+    # install (old scripts removed, new ones not yet complete). It is cheaper than staging and swapping a
+    # folder that carries its own ACL and the logs.
+    if (Test-Path -LiteralPath $installedExe) {
+        try {
+            [IO.File]::Open($installedExe, 'Open', 'ReadWrite', 'None').Dispose()
+        } catch [IO.IOException] {
+            Stop-Install 3 'app in use, retry later'
+        }
     }
 
     $stage = 'copying files'
@@ -180,6 +193,12 @@ try {
     Write-Output "TNSH_INSTALLED_VERSION=$version"
     exit 0
 } catch {
+    if ($stage -eq 'copying files' -and $_.Exception -is [IO.IOException]) {
+        # The exe was locked after the check: the app was started meanwhile.
+        Write-Output 'TNSH_INSTALL_FAILED: app in use, retry later'
+        exit 3
+    }
+
     $detail = $_.Exception.Message.Replace($DeviceToken, '***')
     Write-Output "TNSH_INSTALL_FAILED: failed while $stage - $detail"
     exit 1
