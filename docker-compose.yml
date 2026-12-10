@@ -9,6 +9,7 @@ services:
         UID: ${UID:-1000}
         GID: ${GID:-1000}
     user: "${UID:-1000}:${GID:-1000}"
+    init: true
     command: sleep infinity
     working_dir: /src
     volumes:
