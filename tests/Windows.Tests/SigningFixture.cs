@@ -111,6 +111,9 @@ public sealed class SigningFixture : IDisposable
             startInfo.ArgumentList.Add(argument);
         }
 
+        // A test host started from pwsh 7 hands down its PSModulePath, and Windows PowerShell 5.1 then
+        // fails to load its own Security module from the 7.x copy. Without it, 5.1 uses its defaults.
+        startInfo.Environment.Remove("PSModulePath");
         startInfo.Environment["TNSH_PFX"] = pfx;
         startInfo.Environment["TNSH_SCRIPT"] = path;
         using var process = Process.Start(startInfo)!;
