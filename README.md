@@ -15,3 +15,5 @@ docker compose -p tn-self-healing exec dev dotnet build -c Release
 docker compose -p tn-self-healing exec dev dotnet format --verify-no-changes
 docker compose -p tn-self-healing exec dev dotnet test -c Release
 ```
+
+The mock Rewst backend starts with the dev container. From the host it is `http://127.0.0.1:8089` (try `curl -s -X POST -H 'X-TNSH-Device: dev-device-token' http://127.0.0.1:8089/health`); from the dev container it is `http://mock-rewst:8080`. `GET /_mock/sessions` dumps what it has stored.

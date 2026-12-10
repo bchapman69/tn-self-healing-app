@@ -1,9 +1,9 @@
-using TnSelfHealing.Api;
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<MockState>();
 
-var app = WebApplication.CreateBuilder(args).Build();
-
-app.MapPost("/health", () => new HealthResponse(true));
-
+var app = builder.Build();
+app.MapMockRewst();
 app.Run();
 
 // Lets the test project host the app in-process.

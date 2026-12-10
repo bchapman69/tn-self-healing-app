@@ -15,5 +15,19 @@ services:
       - .:/src
       - nuget-cache:/nuget
 
+  mock-rewst:
+    build:
+      context: .
+      dockerfile: mock-rewst/Dockerfile
+    ports:
+      - "127.0.0.1:8089:8080"
+    volumes:
+      - ./playbooks:/playbooks:ro
+    environment:
+      MockRewst__ManifestPath: /playbooks/manifest.sample.json
+      MockRewst__Devices__0__Token: dev-device-token
+      MockRewst__Devices__0__Company: dev-company
+      MockRewst__Printers__dev-company__0: Front Office Printer
+
 volumes:
   nuget-cache:
