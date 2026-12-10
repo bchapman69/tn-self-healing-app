@@ -269,7 +269,7 @@ Describe 'Install-TnSelfHealing.ps1' {
             @($task).Count | Should -Be 1
             $task.Principal.UserId | Should -BeIn @('SYSTEM', 'S-1-5-18', 'NT AUTHORITY\SYSTEM')
             [string]$task.Principal.RunLevel | Should -Be 'Highest'
-            @($task.Triggers).Count | Should -Be 0
+            @($task.Triggers | Where-Object { $_ }).Count | Should -Be 0
             @($task.Actions).Count | Should -Be 1
             $task.Actions[0].Execute | Should -Be (Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe')
             $task.Actions[0].Arguments | Should -Be $resetArguments
