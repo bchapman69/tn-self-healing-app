@@ -68,7 +68,7 @@ function Measure-Scenario([string]$Name) {
     $end = [DateTime]::UtcNow.AddSeconds($MemorySampleSec)
     while ([DateTime]::UtcNow -lt $end) {
         $run.Process.Refresh()
-        if ($run.Process.HasExited) { throw "$Name: the app exited during the memory sample (code $($run.Process.ExitCode))." }
+        if ($run.Process.HasExited) { throw "${Name}: the app exited during the memory sample (code $($run.Process.ExitCode))." }
         $children = @(Get-Children $run.Process.Id)
         $sum = [Math]::Max($run.Process.PeakWorkingSet64, $run.Process.WorkingSet64)
         foreach ($id in $children) {
@@ -135,6 +135,8 @@ try {
     }
 }
 finally {
+    # A thrown error mid-run would otherwise leave the app open.
+    Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     if (Test-Path $regPath) { Remove-Item -LiteralPath $regPath -Recurse -Force }
     if ($hadKey) {
         New-Item -Path $regPath -Force | Out-Null
