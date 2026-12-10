@@ -51,7 +51,9 @@ jobs:
       DOTNET_NOLOGO: 1
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
       # Secrets cannot be tested in a step condition, so the job records whether both exist.
-      HAVE_SIGNING: ${{ secrets.TNSH_SIGNING_PFX_BASE64 != '' && secrets.TNSH_SIGNING_PASSWORD != '' }}
+      HAVE_SECRETS: ${{ secrets.TNSH_SIGNING_PFX_BASE64 != '' && secrets.TNSH_SIGNING_PASSWORD != '' }}
+      # Only a push to main signs; pull requests and manual runs build unsigned so a branch can't use the certificate.
+      HAVE_SIGNING: ${{ secrets.TNSH_SIGNING_PFX_BASE64 != '' && secrets.TNSH_SIGNING_PASSWORD != '' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     steps:
       # The repo is LF (.editorconfig); without this the runner's default converts to CRLF and dotnet format fails.
       - name: Keep LF line endings
@@ -105,22 +107,23 @@ jobs:
       # Signing runs before the footprint check so the numbers are for the file that ships.
       - name: Sign exe and playbook scripts
         if: ${{ env.HAVE_SIGNING == 'true' }}
-        run: .github/scripts/Sign-Build.ps1 -Exe (Get-ChildItem artifacts/app -Filter *.exe).FullName -ScriptsDir playbooks/scripts
+        run: .github/scripts/Sign-Build.ps1 -Exe (Get-ChildItem artifacts/app -Filter *.exe).FullName -ScriptsDir playbooks/scripts,installer
 
       - name: Note unsigned build
         if: ${{ env.HAVE_SIGNING != 'true' }}
         run: |
-          "### Signing`n`nunsigned build: scripts will fail closed" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          $why = if ($env:HAVE_SECRETS -ne 'true') { 'the signing secrets are not set' } else { 'signing runs only on a push to main' }
+          "### Signing`n`nunsigned build ($why): scripts will fail closed" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
 
       - name: Footprint check
-        run: .github/scripts/Check-Footprint.ps1 -PublishDir artifacts/app -ScriptsDir playbooks/scripts
+        run: .github/scripts/Check-Footprint.ps1 -PublishDir artifacts/app -ScriptsDir playbooks/scripts,installer
 
       - name: Stage artifact
         run: |
           New-Item -ItemType Directory -Force artifacts/stage/scripts | Out-Null
           Get-ChildItem artifacts/app -File | Where-Object Extension -ne '.pdb' | Copy-Item -Destination artifacts/stage
           Copy-Item playbooks/scripts/*.ps1 artifacts/stage/scripts
-          # The package Ninja runs: the installer sits beside the exe, scripts in scripts\.
+          # The package Ninja runs: the installer sits beside the exe, scripts in scripts\. Signed above.
           Copy-Item installer/*.ps1 artifacts/stage
 
       - uses: actions/upload-artifact@v4
@@ -133,4 +136,4 @@ jobs:
         if: ${{ always() }}
         run: |
           Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'tnsh-signing.pfx') -Force -ErrorAction SilentlyContinue
-          if ($env:TNSH_THUMBPRINT) { Remove-Item "Cert:\CurrentUser\My\$($env:TNSH_THUMBPRINT)" -Force -ErrorAction SilentlyContinue }
+          if ($env:TNSH_THUMBPRINT) { Remove-Item "Cert:\CurrentUser\My\$($env:TNSH_THUMBPRINT)" -DeleteKey -Force -ErrorAction SilentlyContinue }
