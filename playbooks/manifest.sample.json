@@ -14,6 +14,17 @@
         { "say": "Clearing the temporary cache", "run": "local", "script": "outlook-cache.ps1" },
         { "say": "Reopening Outlook", "run": "local", "script": "outlook-open.ps1" }
       ]
+    },
+    {
+      "id": "diag.collect",
+      "label": "Collect diagnostics for a technician",
+      "category": "Other",
+      "offline": false,
+      "timeoutSec": 60,
+      "cw": { "type": "Break-Fix", "subType": "Other", "item": "Other" },
+      "steps": [
+        { "say": "Collecting diagnostics", "run": "local", "script": "diag-collect.ps1" }
+      ]
     }
   ]
 }

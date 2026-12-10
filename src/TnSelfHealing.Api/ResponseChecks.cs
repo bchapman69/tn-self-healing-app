@@ -1,7 +1,7 @@
 namespace TnSelfHealing.Api;
 
 /// <summary>Rejects an explicit JSON null in a required reference field, which JsonRequired lets through.</summary>
-internal static class ResponseChecks
+public static class ResponseChecks
 {
     public static bool IsComplete(ManifestResponse manifest) =>
         manifest.MinClientVersion is not null

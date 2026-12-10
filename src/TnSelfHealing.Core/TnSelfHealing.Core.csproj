@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
+    <!-- LibraryImport (the WinVerifyTrust binding) generates unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TnSelfHealing.Api\TnSelfHealing.Api.csproj" />
+  </ItemGroup>
 </Project>

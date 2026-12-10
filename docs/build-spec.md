@@ -72,7 +72,7 @@ Each endpoint is a Rewst workflow behind a webhook trigger that returns its resu
 | --- | --- | --- | --- |
 | `health` | none | `ok` | Nothing. Proves reachability. |
 | `manifest` | `clientVersion` | `version`, `minClientVersion`, `playbooks[]` | Returns the playbooks enabled for this device's company. |
-| `session/start` | `playbookId`, `description`, `user {name, email, phone}`, `hostname` | `sessionId`, `ticketId` | Resolves company and contact, creates the ticket. |
+| `session/start` | `playbookId`, `description`, `user {name, email, phone}`, `hostname`, `requestId` | `sessionId`, `ticketId` | Resolves company and contact, creates the ticket. |
 | `session/step` | `sessionId`, `step`, `status`, `output` | `ok` | Adds an internal note to the ticket. Output is truncated to 4,000 characters. |
 | `session/action` | `sessionId`, `action`, `params` | `runId` | Checks the action against an allowlist, validates params, runs the mapped Ninja script on this device. |
 | `session/action/status` | `runId` | `state` (pending, success, failed), `output` | Reports the Ninja script result. The app polls every 3 seconds. |
@@ -86,11 +86,14 @@ Example `session/start` exchange:
   "playbookId": "outlook.restart",
   "description": "Outlook stuck on loading profile",
   "user": { "name": "Pat Lee", "email": "pat@client.com", "phone": "555-0100" },
-  "hostname": "CLIENT-PC-014"
+  "hostname": "CLIENT-PC-014",
+  "requestId": "6f0c1d9e2b7a4c58a3d1e5f7b9c2a410"
 }
 // response
 { "sessionId": "b1f6c2", "ticketId": 2356999 }
 ```
+
+`session/start` is idempotent on `requestId` per device: a repeat returns the original `sessionId` and `ticketId`, creates nothing and does not count toward the rate limit.
 
 Queued offline sessions are replayed through the same endpoints in order, with an added `occurredAt` timestamp on each call.
 
@@ -160,7 +163,7 @@ Outcomes:
 - **Escalated.** The user answers no, a step fails, or the time limit is reached. The ticket stays open with a note listing what Tier 0 tried and the diagnostics collected. The app then launches the LogMeIn calling card.
 - **Abandoned.** The user closes the app mid-run. The ticket stays open with a note saying so, and normal triage picks it up.
 
-To avoid duplicate tickets, the existing Rewst workflow that creates a ticket from a LogMeIn session gets one new step at its start: look for an open User - Self Healing ticket for the same company and contact email created in the last 30 minutes. If one exists, attach the session to that ticket and skip creation. This works without passing a ticket number through the calling card.
+To avoid duplicate tickets, the existing Rewst workflow that creates a ticket from a LogMeIn session gets one new step at its start: look for an open User - Self Healing ticket for the same company and contact email created in the last 30 minutes. If one exists, attach the session to that ticket and skip creation. This works without passing a ticket number through the calling card. The check uses the ticket's `occurredAt` when present, because a ticket from an offline run is created when the queue is replayed.
 
 ## Security
 

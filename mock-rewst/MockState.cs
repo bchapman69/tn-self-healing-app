@@ -13,6 +13,9 @@ public sealed class MockDevice(string token, string company, bool disabledInConf
 
     /// <summary>Accepted session starts in the last 24 hours.</summary>
     public List<DateTimeOffset> Starts { get; } = [];
+
+    /// <summary>The session started for each requestId, so a repeated start returns the original.</summary>
+    public Dictionary<string, SessionRecord> StartsByRequestId { get; } = [];
 }
 
 public sealed class StepRecord

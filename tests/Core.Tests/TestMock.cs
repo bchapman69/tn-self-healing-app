@@ -46,6 +46,13 @@ public sealed class TestMock : WebApplicationFactory<Program>
 
     public ManualClock Clock { get; } = new();
 
+    /// <summary>Serves this manifest file instead of the sample. Call before the first request.</summary>
+    public TestMock WithManifest(string path)
+    {
+        _settings["MockRewst:ManifestPath"] = path;
+        return this;
+    }
+
     public MockState State => Services.GetRequiredService<MockState>();
 
     public RewstClient Client(string token = Token) =>
@@ -57,6 +64,12 @@ public sealed class TestMock : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(Clock));
     }
 
-    public static SessionStartRequest StartRequest(DateTimeOffset? occurredAt = null) =>
-        new("outlook.restart", "Outlook stuck", new ContactInfo("Pat Lee", "pat@acme.test", "555-0100"), "ACME-PC-1", occurredAt);
+    public static SessionStartRequest StartRequest(DateTimeOffset? occurredAt = null, string? requestId = null) =>
+        new(
+            "outlook.restart",
+            "Outlook stuck",
+            new ContactInfo("Pat Lee", "pat@acme.test", "555-0100"),
+            "ACME-PC-1",
+            requestId ?? Guid.NewGuid().ToString("N"),
+            occurredAt);
 }

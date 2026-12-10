@@ -30,8 +30,7 @@ public sealed class RewstClientTests
         Assert.Equal(
             JsonSerializer.Serialize(expected, RewstJsonContext.Default.ManifestResponse),
             JsonSerializer.Serialize(actual, RewstJsonContext.Default.ManifestResponse));
-        var playbook = Assert.Single(actual.Playbooks);
-        Assert.Equal("outlook.restart", playbook.Id);
+        var playbook = Assert.Single(actual.Playbooks, p => p.Id == "outlook.restart");
         Assert.Equal(RunKind.Local, playbook.Steps[0].Run);
         Assert.Equal("outlook-close.ps1", playbook.Steps[0].Script);
         Assert.Equal("Break-Fix", playbook.Cw.Type);
@@ -61,6 +60,45 @@ public sealed class RewstClientTests
         Assert.True(stored.Closed);
         Assert.Equal(SessionOutcome.Fixed, stored.Outcome);
         Assert.Equal(42, stored.DurationSec);
+    }
+
+    [Fact]
+    public async Task A_repeated_requestId_returns_the_original_ticket_and_is_not_rate_limited()
+    {
+        using var mock = new TestMock();
+        var client = mock.Client();
+        var request = TestMock.StartRequest(requestId: "same-id");
+
+        var first = await client.StartSessionAsync(request);
+        for (var i = 0; i < 10; i++)
+        {
+            var again = await client.StartSessionAsync(request);
+            Assert.Equal(first, again);
+        }
+
+        Assert.Single(mock.State.Snapshot());
+        await client.StartSessionAsync(TestMock.StartRequest());
+        Assert.Equal(2, mock.State.Snapshot().Count);
+    }
+
+    [Fact]
+    public async Task A_session_start_without_a_requestId_is_refused()
+    {
+        using var mock = new TestMock();
+        using var http = mock.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/session/start")
+        {
+            Content = new StringContent(
+                "{\"playbookId\":\"outlook.restart\",\"description\":\"d\",\"user\":{\"name\":\"a\",\"email\":\"b\",\"phone\":\"c\"},\"hostname\":\"h\"}",
+                System.Text.Encoding.UTF8,
+                "application/json"),
+        };
+        request.Headers.Add(RewstClient.DeviceHeader, TestMock.Token);
+
+        using var response = await http.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(mock.State.Snapshot());
     }
 
     [Fact]

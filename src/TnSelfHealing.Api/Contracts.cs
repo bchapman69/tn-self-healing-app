@@ -43,11 +43,16 @@ public sealed record PlaybookStep(
 
 public sealed record ContactInfo(string Name, string Email, string Phone);
 
+/// <param name="RequestId">
+/// Chosen by the client once per session and reused by every retry or replay of this call. Rewst
+/// returns the original session and ticket for a repeated id, so a retry never opens a second ticket.
+/// </param>
 public sealed record SessionStartRequest(
     string PlaybookId,
     string Description,
     ContactInfo User,
     string Hostname,
+    [property: JsonRequired] string RequestId,
     DateTimeOffset? OccurredAt = null);
 
 public sealed record SessionStartResponse([property: JsonRequired] string SessionId, [property: JsonRequired] long TicketId);
