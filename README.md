@@ -54,8 +54,8 @@ TNSH_DEV=1 TNSH_DEVICE_TOKEN=dev-device-token TNSH_REWST_BASE_URL=http://127.0.0
 
 In dev mode every script is approved, scripts don't run (the runner prints the script name and exits 0, or 1 if the name contains "fail"), and LogMeIn is logged instead of launched. The dev container has no display and the host has no SDK, so the screens are verified through the view-model tests and a headless window test instead.
 
-## Windows CI
+## CI
 
-`.github/workflows/windows.yml` runs on `windows-latest` for every pull request, push to `main` and manual dispatch. It builds and tests the solution, runs the Windows-only tests (`tests/Windows.Tests`, as admin) and the Pester tests for the playbook scripts, then does the native AOT `win-x64` publish and checks it against the footprint targets: installed size, cold start, peak memory and no process left after close (`.github/scripts/Check-Footprint.ps1`). Each step's numbers go to the job summary, and the build is uploaded as the `tn-self-healing-win-x64` artifact (the exe, any native files beside it, and `scripts/`).
+`.github/workflows/ci.yml` runs two parallel jobs for every pull request, push to `main` and manual dispatch. `linux` (`ubuntu-latest`) runs the same checks as the dev container: restore, build, `dotnet format --verify-no-changes` and the solution tests. `windows` (`windows-latest`) restores and builds, runs the Windows-only tests (`tests/Windows.Tests`, as admin) and the Pester tests for the playbook scripts, then does the native AOT `win-x64` publish and checks it against the footprint targets: installed size, cold start, peak memory and no process left after close (`.github/scripts/Check-Footprint.ps1`). Each step's numbers go to the job summary, and the build is uploaded as the `tn-self-healing-win-x64` artifact (the exe, any native files beside it, and `scripts/`).
 
 Signing runs only when the repository secrets `TNSH_SIGNING_PFX_BASE64` (base64 of the PFX) and `TNSH_SIGNING_PASSWORD` exist. The app is then built with that certificate's thumbprint pinned, and the exe and every script are signed and timestamped. Without them the build is unsigned and its scripts fail closed.
