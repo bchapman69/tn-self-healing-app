@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string]$ScriptsDir,
     [double]$MaxSizeMiB = 30,
     [double]$MaxColdStartSec = 2,
-    [double]$MaxMemoryMB = 100,
+    [double]$MaxMemoryMiB = 100,
     [int]$MemorySampleSec = 10,
     [int]$CloseWithinSec = 3
 )
@@ -83,7 +83,7 @@ function Measure-Scenario([string]$Name) {
         Start-Sleep -Milliseconds 250
     }
     $left = @(Stop-App $run.Process $children)
-    [pscustomobject]@{ Name = $Name; PeakMB = $peak; Children = $children.Count; Left = $left }
+    [pscustomobject]@{ Name = $Name; PeakMiB = $peak; Children = $children.Count; Left = $left }
 }
 
 # Installed size in MiB (1 MiB = 1,048,576 bytes, the unit Explorer shows): everything the exe needs beside it (not symbols) plus the scripts.
@@ -96,7 +96,6 @@ $rows.Add(('| Installed size | {0:N2} MiB | <= {1} MiB | {2} |' -f $sizeMiB, $Ma
 if ($sizeMiB -gt $MaxSizeMiB) { $failures.Add("Installed size $([Math]::Round($sizeMiB, 2)) MiB exceeds $MaxSizeMiB MiB") }
 
 $hadKey = Test-Path $regPath
-$backup = $null
 $backup = @()
 if ($hadKey) {
     $key = Get-Item -LiteralPath $regPath
@@ -139,9 +138,9 @@ try {
     $offline = Measure-Scenario 'checking, then offline'
 
     foreach ($result in @($notSetUp, $offline)) {
-        $ok = $result.PeakMB -le $MaxMemoryMB
-        $rows.Add(('| Peak memory, {0} ({1} s) | {2:N1} MB | <= {3} MB | {4} |' -f $result.Name, $MemorySampleSec, $result.PeakMB, $MaxMemoryMB, $(if ($ok) { 'pass' } else { 'FAIL' })))
-        if (-not $ok) { $failures.Add("Peak memory on '$($result.Name)' $([Math]::Round($result.PeakMB, 1)) MB exceeds $MaxMemoryMB MB") }
+        $ok = $result.PeakMiB -le $MaxMemoryMiB
+        $rows.Add(('| Peak memory, {0} ({1} s) | {2:N1} MiB | <= {3} MiB | {4} |' -f $result.Name, $MemorySampleSec, $result.PeakMiB, $MaxMemoryMiB, $(if ($ok) { 'pass' } else { 'FAIL' })))
+        if (-not $ok) { $failures.Add("Peak memory on '$($result.Name)' $([Math]::Round($result.PeakMiB, 1)) MiB exceeds $MaxMemoryMiB MiB") }
 
         $ok = $result.Left.Count -eq 0
         $rows.Add(('| Left running {0} s after close, {1} | {2} process(es) ({3} child) | none | {4} |' -f $CloseWithinSec, $result.Name, $result.Left.Count, $result.Children, $(if ($ok) { 'pass' } else { 'FAIL' })))
