@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build -c Release --no-restore
+
+      - name: Format check
+        run: dotnet format --verify-no-changes
+
+      - name: Test
+        run: dotnet test -c Release --no-build --logger trx --results-directory TestResults/solution
+
+      - name: Summarize tests
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: .github/scripts/Write-TestSummary.ps1 -Title 'Solution tests (Linux)' -Path TestResults/solution
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      DOTNET_NOLOGO: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      # Secrets cannot be tested in a step condition, so the job records whether both exist.
+      HAVE_SECRETS: ${{ secrets.TNSH_SIGNING_PFX_BASE64 != '' && secrets.TNSH_SIGNING_PASSWORD != '' }}
+      # Only a push to main signs; pull requests and manual runs build unsigned so a branch can't use the certificate.
+      HAVE_SIGNING: ${{ secrets.TNSH_SIGNING_PFX_BASE64 != '' && secrets.TNSH_SIGNING_PASSWORD != '' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    steps:
+      # The repo is LF (.editorconfig); without this the runner's default converts to CRLF and dotnet format fails.
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build -c Release --no-restore
+
+      - name: Windows-only tests
+        run: dotnet test tests/Windows.Tests -c Release --logger trx --results-directory TestResults/windows
+
+      - name: Summarize Windows-only tests
+        if: ${{ !cancelled() }}
+        run: .github/scripts/Write-TestSummary.ps1 -Title 'Windows-only tests (admin)' -Path TestResults/windows
+
+      - name: Format check for Windows-only tests
+        run: dotnet format tests/Windows.Tests/Windows.Tests.csproj --verify-no-changes
+
+      - name: Playbook scripts (Pester, Windows PowerShell 5.1)
+        shell: cmd
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/Playbooks.Tests/Run-Pester.ps1 || exit /b 1
+          echo - **Playbook scripts (Pester)**: passed>> "%GITHUB_STEP_SUMMARY%"
+
+      - name: Load signing certificate
+        if: ${{ env.HAVE_SIGNING == 'true' }}
+        env:
+          TNSH_SIGNING_PFX_BASE64: ${{ secrets.TNSH_SIGNING_PFX_BASE64 }}
+          TNSH_SIGNING_PASSWORD: ${{ secrets.TNSH_SIGNING_PASSWORD }}
+        run: .github/scripts/Import-SigningCertificate.ps1
+
+      - name: AOT publish (win-x64)
+        run: .github/scripts/Publish-Aot.ps1 -Output artifacts/app -PinnedThumbprints "$env:TNSH_THUMBPRINT"
+
+      - name: Check exe version
+        run: |
+          $exe = (Get-ChildItem artifacts/app -Filter *.exe).FullName
+          $version = (Get-Item $exe).VersionInfo.FileVersion
+          "- **Exe file version**: $version" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          if (-not $version -or $version -eq '0.0.0.0') { throw "The exe has no file version ($version)." }
+
+      # Signing runs before the footprint check so the numbers are for the file that ships.
+      - name: Sign exe and playbook scripts
+        if: ${{ env.HAVE_SIGNING == 'true' }}
+        run: .github/scripts/Sign-Build.ps1 -Exe (Get-ChildItem artifacts/app -Filter *.exe).FullName -ScriptsDir playbooks/scripts
+
+      - name: Note unsigned build
+        if: ${{ env.HAVE_SIGNING != 'true' }}
+        run: |
+          $why = if ($env:HAVE_SECRETS -ne 'true') { 'the signing secrets are not set' } else { 'signing runs only on a push to main' }
+          "### Signing`n`nunsigned build ($why): scripts will fail closed" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+      - name: Footprint check
+        run: .github/scripts/Check-Footprint.ps1 -PublishDir artifacts/app -ScriptsDir playbooks/scripts
+
+      - name: Stage artifact
+        run: |
+          New-Item -ItemType Directory -Force artifacts/stage/scripts | Out-Null
+          Get-ChildItem artifacts/app -File | Where-Object Extension -ne '.pdb' | Copy-Item -Destination artifacts/stage
+          Copy-Item playbooks/scripts/*.ps1 artifacts/stage/scripts
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tn-self-healing-win-x64
+          path: artifacts/stage
+          if-no-files-found: error
+
+      - name: Remove signing certificate
+        if: ${{ always() }}
+        run: |
+          Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'tnsh-signing.pfx') -Force -ErrorAction SilentlyContinue
+          if ($env:TNSH_THUMBPRINT) { Remove-Item "Cert:\CurrentUser\My\$($env:TNSH_THUMBPRINT)" -DeleteKey -Force -ErrorAction SilentlyContinue }
