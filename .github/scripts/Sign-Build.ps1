@@ -1,7 +1,7 @@
-# Signs the published exe and every playbook script with the certificate Import-SigningCertificate loaded.
+# Signs the published exe and every .ps1 script in the given folders with the certificate Import-SigningCertificate loaded.
 param(
     [Parameter(Mandatory)][string]$Exe,
-    [Parameter(Mandatory)][string]$ScriptsDir
+    [Parameter(Mandatory)][string[]]$ScriptsDir
 )
 $ErrorActionPreference = 'Stop'
 $timestamp = 'http://timestamp.digicert.com'
@@ -15,7 +15,7 @@ if (-not $signtool) { throw 'signtool.exe not found on the runner.' }
 if ($LASTEXITCODE -ne 0) { throw "signtool failed with exit code $LASTEXITCODE" }
 
 $signed = @()
-foreach ($script in Get-ChildItem -LiteralPath $ScriptsDir -Filter *.ps1) {
+foreach ($script in @(Get-ChildItem -LiteralPath $ScriptsDir -Filter *.ps1)) {
     $result = Set-AuthenticodeSignature -FilePath $script.FullName -Certificate $cert -HashAlgorithm SHA256 -TimestampServer $timestamp
     if (-not $result.SignerCertificate -or $result.SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
         throw "Signing $($script.Name) failed: $($result.StatusMessage)"

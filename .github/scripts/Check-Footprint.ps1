@@ -1,7 +1,7 @@
 # Measures the published app against the footprint targets in docs/build-spec.md and fails on any miss.
 param(
     [Parameter(Mandatory)][string]$PublishDir,
-    [Parameter(Mandatory)][string]$ScriptsDir,
+    [Parameter(Mandatory)][string[]]$ScriptsDir,
     [double]$MaxSizeMiB = 30,
     [double]$MaxColdStartSec = 2,
     [double]$MaxMemoryMiB = 100,
@@ -86,7 +86,7 @@ function Measure-Scenario([string]$Name) {
     [pscustomobject]@{ Name = $Name; PeakMiB = $peak; Children = $children.Count; Left = $left }
 }
 
-# Installed size in MiB (1 MiB = 1,048,576 bytes, the unit Explorer shows): everything the exe needs beside it (not symbols) plus the scripts.
+# Installed size in MiB (1 MiB = 1,048,576 bytes, the unit Explorer shows): everything the exe needs beside it (not symbols) plus the .ps1 scripts in every folder given.
 $shipped = @(Get-ChildItem -LiteralPath $PublishDir -File -Recurse | Where-Object { $_.Extension -ne '.pdb' })
 $scripts = @(Get-ChildItem -LiteralPath $ScriptsDir -Filter *.ps1)
 $bytes = ($shipped | Measure-Object Length -Sum).Sum + ($scripts | Measure-Object Length -Sum).Sum
