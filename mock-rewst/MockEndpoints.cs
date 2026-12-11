@@ -22,6 +22,9 @@ public static class MockEndpoints
         Map(app, "/session/action/status", RewstJsonContext.Default.SessionActionStatusRequest, GetActionStatus);
         Map(app, "/session/close", RewstJsonContext.Default.SessionCloseRequest, CloseSession);
 
+        app.MapPost("/_mock/logmein-session", (LogMeInSessionRequest request, MockState state) =>
+            Results.Json(StartLogMeInSession(state, request), MockJsonContext.Default.LogMeInSessionResponse));
+
         app.MapGet("/_mock/sessions", (MockState state) =>
             Results.Json(state.Snapshot(), MockJsonContext.Default.ListSessionRecord));
     }
@@ -47,6 +50,8 @@ public static class MockEndpoints
                 return Json(new SessionStartResponse(original.SessionId, original.TicketId), RewstJsonContext.Default.SessionStartResponse);
             }
 
+            // Limits count at arrival, never at occurredAt: the token is readable by the user, so a
+            // device-supplied time must not decide whether a call is over the limit.
             device.Starts.RemoveAll(t => t <= now.AddDays(-1));
 
             // A device that reaches the daily cap is disabled; spec: reviewed by a person before re-enabling.
@@ -71,11 +76,38 @@ public static class MockEndpoints
                 Description = request.Description,
                 User = request.User,
                 Hostname = request.Hostname,
+                CreatedAt = now,
                 OccurredAt = request.OccurredAt,
             };
             state.Sessions[session.SessionId] = session;
             device.StartsByRequestId[request.RequestId] = session;
             return Json(new SessionStartResponse(session.SessionId, session.TicketId), RewstJsonContext.Default.SessionStartResponse);
+        }
+    }
+
+    /// <summary>
+    /// The new first step of the Rewst LogMeIn workflow: join an open Self Healing ticket for the same
+    /// company and contact email from the last 30 minutes, else create a ticket. A ticket's age counts from
+    /// its occurredAt when it has one, because an offline run's ticket is created only at replay. Only a
+    /// fixed outcome closes the ticket; escalated and abandoned sessions leave it open, which is the case
+    /// this step exists for.
+    /// </summary>
+    private static LogMeInSessionResponse StartLogMeInSession(MockState state, LogMeInSessionRequest request)
+    {
+        var now = state.Clock.GetUtcNow();
+        lock (state.Gate)
+        {
+            // Without an email the only possible key is the company, which would merge different users.
+            var existing = string.IsNullOrWhiteSpace(request.Email) ? null : state.Sessions.Values
+                .Where(s => s.Outcome != SessionOutcome.Fixed
+                    && s.Company == request.Company
+                    && string.Equals(s.User?.Email, request.Email, StringComparison.OrdinalIgnoreCase)
+                    && now - (s.OccurredAt ?? s.CreatedAt) <= MockState.LogMeInDuplicateWindow)
+                .OrderByDescending(s => s.OccurredAt ?? s.CreatedAt)
+                .FirstOrDefault();
+            return existing is null
+                ? new LogMeInSessionResponse(state.NextTicketId(), false)
+                : new LogMeInSessionResponse(existing.TicketId, true);
         }
     }
 

@@ -21,6 +21,7 @@ public sealed class ManualClock : TimeProvider
 public sealed class TestMock : WebApplicationFactory<Program>
 {
     public const string Token = "test-device-token";
+    public const string SecondToken = "second-device-token";
     public const string Company = "acme";
     public const string Printer = "Front Office Printer";
 
@@ -36,6 +37,8 @@ public sealed class TestMock : WebApplicationFactory<Program>
             ["MockRewst:Devices:1:Token"] = "disabled-token",
             ["MockRewst:Devices:1:Company"] = Company,
             ["MockRewst:Devices:1:Disabled"] = "true",
+            ["MockRewst:Devices:2:Token"] = SecondToken,
+            ["MockRewst:Devices:2:Company"] = Company,
             [$"MockRewst:Printers:{Company}:0"] = Printer,
         };
         for (var i = 0; i < failingActions.Length; i++)
