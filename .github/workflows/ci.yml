@@ -107,7 +107,7 @@ jobs:
       # Signing runs before the footprint check so the numbers are for the file that ships.
       - name: Sign exe and playbook scripts
         if: ${{ env.HAVE_SIGNING == 'true' }}
-        run: .github/scripts/Sign-Build.ps1 -Exe (Get-ChildItem artifacts/app -Filter *.exe).FullName -ScriptsDir playbooks/scripts
+        run: .github/scripts/Sign-Build.ps1 -Exe (Get-ChildItem artifacts/app -Filter *.exe).FullName -ScriptsDir playbooks/scripts,installer
 
       - name: Note unsigned build
         if: ${{ env.HAVE_SIGNING != 'true' }}
@@ -116,13 +116,15 @@ jobs:
           "### Signing`n`nunsigned build ($why): scripts will fail closed" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
 
       - name: Footprint check
-        run: .github/scripts/Check-Footprint.ps1 -PublishDir artifacts/app -ScriptsDir playbooks/scripts
+        run: .github/scripts/Check-Footprint.ps1 -PublishDir artifacts/app -ScriptsDir playbooks/scripts,installer
 
       - name: Stage artifact
         run: |
           New-Item -ItemType Directory -Force artifacts/stage/scripts | Out-Null
           Get-ChildItem artifacts/app -File | Where-Object Extension -ne '.pdb' | Copy-Item -Destination artifacts/stage
           Copy-Item playbooks/scripts/*.ps1 artifacts/stage/scripts
+          # The package Ninja runs: the installer sits beside the exe, scripts in scripts\. Signed above.
+          Copy-Item installer/*.ps1 artifacts/stage
 
       - uses: actions/upload-artifact@v4
         with:
