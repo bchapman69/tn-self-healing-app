@@ -58,6 +58,9 @@ public sealed class SessionRecord
 
     public string Hostname { get; set; } = "";
 
+    /// <summary>When the mock created the session; a replayed start's <see cref="OccurredAt"/> is earlier.</summary>
+    public DateTimeOffset CreatedAt { get; set; }
+
     public DateTimeOffset? OccurredAt { get; set; }
 
     public List<StepRecord> Steps { get; set; } = [];
@@ -73,11 +76,19 @@ public sealed class SessionRecord
     public DateTimeOffset? ClosedOccurredAt { get; set; }
 }
 
+/// <summary>Body of the mock-only stand-in for the Rewst LogMeIn workflow's first step.</summary>
+public sealed record LogMeInSessionRequest(string Company, string Email);
+
+/// <param name="Attached">True when the session joined an existing Self Healing ticket; false when a new ticket was created.</param>
+public sealed record LogMeInSessionResponse(long TicketId, bool Attached);
+
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     WriteIndented = true,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(List<SessionRecord>))]
+[JsonSerializable(typeof(LogMeInSessionRequest))]
+[JsonSerializable(typeof(LogMeInSessionResponse))]
 public sealed partial class MockJsonContext : JsonSerializerContext;
 
 /// <summary>In-memory state of the mock. Every access goes through <see cref="Gate"/>.</summary>
@@ -85,6 +96,9 @@ public sealed class MockState
 {
     public const int MaxSessionsPerHour = 6;
     public const int MaxSessionsPerDay = 20;
+
+    /// <summary>How recent an open Self Healing ticket must be for a LogMeIn session to attach to it.</summary>
+    public static readonly TimeSpan LogMeInDuplicateWindow = TimeSpan.FromMinutes(30);
 
     private readonly IConfiguration _config;
     private long _lastTicketId = 1_000_000;
