@@ -1,4 +1,4 @@
-# Signs the published exe and every script in the given folders (playbooks and installer) with the certificate Import-SigningCertificate loaded.
+# Signs the published exe and every .ps1 script in the given folders with the certificate Import-SigningCertificate loaded.
 param(
     [Parameter(Mandatory)][string]$Exe,
     [Parameter(Mandatory)][string[]]$ScriptsDir
