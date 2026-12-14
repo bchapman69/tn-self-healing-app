@@ -10,7 +10,7 @@ Each item is tagged:
 ## Before you start
 
 - [ ] The CI run for the build you are testing is green. Download its artifact `tn-self-healing-win-x64`.
-- [ ] Note whether the build is **signed** (the run summary says "unsigned build" if not). Unsigned builds fail closed: every script is refused. Steps 12 to 15 need a signed build.
+- [ ] Note whether the build is **signed** (the run summary says "unsigned build" if not). Unsigned builds fail closed: every script is refused. Steps 12 to 15 and 25 to 27 need a signed build.
 - [ ] You have: the Ninja console, the Rewst dev environment, ConnectWise (Support Center Tier I), and a standard (non-admin) Windows user on the VM.
 - [ ] Rewst has a device token for this VM, recorded against its Ninja device and company.
 - [ ] The existing LogMeIn icon is on the desktop. It stays there.
@@ -86,9 +86,9 @@ Each item is tagged:
 24. **VM** Run the task twice in a row. (CI mocks the reset, so only the VM runs the real task.)
     Expect: both runs work; the log has two sets of lines.
 
-25. **VM** Offline: as the **standard user**, make the PC unable to reach Rewst. Either disable the network adapter (Settings, Network, Advanced network settings, Disable) or break DNS (set the adapter's DNS server to an address that does not answer). Start the app.
+25. **VM** Offline: make the PC unable to reach Rewst without giving the standard user admin rights. As an admin, disable the network adapter or break its DNS (set the adapter's DNS server to an address that does not answer); or unplug the cable or switch off the access point. Then sign in as the **standard user** and start the app.
     Expect: the main screen offers only "No internet or network". No other playbook button is shown.
-26. **VM** Still as the standard user, pick "No internet or network" and confirm name, email and phone. The reset may bring the connection back by itself; if it does not, re-enable the adapter or restore DNS yourself after the run.
+26. **VM** Still as the standard user, pick "No internet or network" and confirm name, email and phone. The reset may bring the connection back by itself; if it does not, undo the break (re-enable the adapter, restore DNS, plug the cable back) yourself after the run.
     Expect: the app shows three steps in order: "Clearing the DNS cache", "Reconnecting Wi-Fi", "Resetting the network adapter". No UAC prompt appears. On a PC with no Wi-Fi adapter the second step logs `No Wi-Fi adapter; skipped` and does not fail. Once the connection is back, a ticket appears on **Support Center Tier I** within one minute. Its notes hold the log lines of all three steps, including the task's lines from `network-reset.log`. Its timestamps are those of the offline run (when the user started and finished it), not the time the ticket was created.
 27. **VM** Repeat step 26 but leave the PC offline afterwards (adapter still disabled, or DNS still broken, and the reset cannot fix it).
     Expect: the app shows the support phone number, because LogMeIn cannot start either. The session is queued; re-enable the connection and confirm the ticket then appears within one minute.

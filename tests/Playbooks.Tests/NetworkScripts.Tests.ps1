@@ -33,6 +33,14 @@ Describe 'network-dns-flush.ps1' {
         Should -Invoke ipconfig -Times 1 -Exactly
     }
 
+    It 'survives native stderr output: still exits 0 with the not-flushed line' {
+        Mock Clear-DnsClientCache { throw 'Access is denied' }
+        Mock ipconfig { Write-Error 'The requested operation requires elevation.'; $global:LASTEXITCODE = 1 }
+        $result = Invoke-NetworkScript $dnsScript
+        $result.ExitCode | Should -Be 0
+        $result.Output | Should -Match 'not flushed'
+    }
+
     It 'says so and still exits 0 when neither works' {
         Mock Clear-DnsClientCache { throw 'Access is denied' }
         Mock ipconfig { $global:LASTEXITCODE = 1 }
@@ -107,6 +115,31 @@ Describe 'network-wifi-reconnect.ps1' {
         $result.ExitCode | Should -Be 0
         $result.Output | Should -Match 'HomeOnly'
         Should -Invoke netsh -Times 1 -Exactly -ParameterFilter { "$args" -match 'connect' -and "$args" -match 'HomeOnly' -and "$args" -notmatch 'disconnect' }
+    }
+
+    It 'judges by adapter state when netsh writes to stderr' {
+        $script:polls = 0
+        Mock Get-NetAdapter {
+            if ($PSBoundParameters.ContainsKey('Name')) {
+                $script:polls++
+                & $wifiAdapter $(if ($script:polls -le 1) { 'Disconnected' } else { 'Up' })
+            } else {
+                & $wifiAdapter 'Up'
+            }
+        }
+        Mock Get-NetConnectionProfile { [pscustomobject]@{ Name = 'OfficeWifi' } }
+        Mock netsh { Write-Error 'The wireless interface is not ready.'; $global:LASTEXITCODE = 1 }
+        $result = Invoke-NetworkScript $wifiScript
+        $result.ExitCode | Should -Be 0
+        $result.Output | Should -Match 'Wi-Fi reconnected'
+    }
+
+    It 'does not die when the profile listing writes to stderr' {
+        Mock Get-NetAdapter { & $wifiAdapter 'Disconnected' }
+        Mock netsh { Write-Error 'The Wireless AutoConfig Service is not running.'; $global:LASTEXITCODE = 1 }
+        $result = Invoke-NetworkScript $wifiScript
+        $result.ExitCode | Should -Be 0
+        $result.Output | Should -Match 'No Wi-Fi profile to reconnect to'
     }
 
     It 'exits non-zero when the adapter never comes back' {

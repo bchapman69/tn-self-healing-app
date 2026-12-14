@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using TnSelfHealing.Core;
@@ -51,26 +50,28 @@ public sealed class ScheduledTaskNetworkReset(
     private bool StartTask()
     {
         ITaskService? service = null;
+        ITaskFolder? folder = null;
         IRegisteredTask? task = null;
         try
         {
             service = TaskSchedulerNative.Connect();
-            task = Open(service);
+            (folder, task) = Open(service);
             task.Run(default, out var running);
             TaskSchedulerNative.ReleasePointer(running);
             return false;
         }
-        catch (COMException ex) when (ex.HResult == HResultAlreadyRunning)
+        catch (Exception ex) when (ex.HResult == HResultAlreadyRunning)
         {
             return true;
         }
-        catch (COMException ex)
+        catch (Exception ex) when (ex is not (NetworkResetException or OperationCanceledException))
         {
             throw Unreachable(ex);
         }
         finally
         {
             TaskSchedulerNative.Release(task);
+            TaskSchedulerNative.Release(folder);
             TaskSchedulerNative.Release(service);
         }
     }
@@ -113,40 +114,53 @@ public sealed class ScheduledTaskNetworkReset(
     private Observed Read()
     {
         ITaskService? service = null;
+        ITaskFolder? folder = null;
         IRegisteredTask? task = null;
         try
         {
             service = TaskSchedulerNative.Connect();
-            task = Open(service);
+            (folder, task) = Open(service);
             task.GetState(out var state);
             task.GetLastRunTime(out var lastRun);
             task.GetLastTaskResult(out var result);
             return new Observed((TaskState)state, lastRun, result);
         }
-        catch (COMException ex)
+        catch (Exception ex) when (ex is not (NetworkResetException or OperationCanceledException))
         {
             throw Unreachable(ex);
         }
         finally
         {
             TaskSchedulerNative.Release(task);
+            TaskSchedulerNative.Release(folder);
             TaskSchedulerNative.Release(service);
         }
     }
 
-    private IRegisteredTask Open(ITaskService service)
+    // The generated COM code turns a failed HRESULT into whatever exception Marshal.ThrowExceptionForHR picks
+    // (0x80070002 becomes FileNotFoundException, 0x80070005 UnauthorizedAccessException), so every mapping here
+    // goes by HResult and never by exception type. The folder is returned too so the caller releases it.
+    private (ITaskFolder Folder, IRegisteredTask Task) Open(ITaskService service)
     {
+        ITaskFolder? folder = null;
         try
         {
-            return service.GetFolder("\\").GetTask(taskName);
+            folder = service.GetFolder("\\");
+            return (folder, folder.GetTask(taskName));
         }
-        catch (COMException ex) when (ex.HResult is HResultNotFound or HResultPathNotFound)
+        catch (Exception ex) when (ex.HResult is HResultNotFound or HResultPathNotFound)
         {
+            TaskSchedulerNative.Release(folder);
             throw new NetworkResetException("the network reset task is not installed");
+        }
+        catch
+        {
+            TaskSchedulerNative.Release(folder);
+            throw;
         }
     }
 
-    private static NetworkResetException Unreachable(COMException ex) =>
+    private static NetworkResetException Unreachable(Exception ex) =>
         new($"the network reset task could not be reached (0x{ex.HResult:X8})");
 
     private long LogLength()

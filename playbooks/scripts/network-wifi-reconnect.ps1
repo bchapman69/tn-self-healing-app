@@ -4,8 +4,22 @@
 # each line of "netsh wlan show profiles", so no label text is matched. Only a profile name is
 # printed: no keys, addresses or SSID details.
 $ErrorActionPreference = 'Stop'
-$attempts = 15
+$attempts = 8
 $pauseSeconds = 2
+
+# Runs a native tool and returns its exit code. Its output is dropped. Stderr is merged, so the
+# preference is relaxed: under 'Stop', Windows PowerShell 5.1 turns any stderr line into a
+# terminating error.
+function Invoke-Native([string]$Name, [string[]]$Arguments) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $Name @Arguments 2>&1 | Out-Null
+        return $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+}
 
 $wifi = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue |
     Where-Object { $_.PhysicalMediaType -match '802\.11|Wireless' })
@@ -32,8 +46,15 @@ if ($adapter.Status -eq 'Up') {
 }
 
 if (-not $profileName) {
-    $known = @(& netsh wlan show profiles interface="$interface" 2>&1 |
-        ForEach-Object { "$_" } |
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $listing = @(& netsh wlan show profiles interface="$interface" 2>&1 | ForEach-Object { "$_" })
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+
+    $known = @($listing |
         Where-Object { $_ -match '^\s+\S.*?\s:\s(.+?)\s*$' } |
         ForEach-Object { $Matches[1] })
     if ($known.Count -eq 1) {
@@ -47,14 +68,14 @@ if (-not $profileName) {
 }
 
 Write-Output "Reconnecting Wi-Fi profile: $profileName"
-$null = & netsh wlan disconnect interface="$interface" 2>&1
+$null = Invoke-Native 'netsh' @('wlan', 'disconnect', "interface=$interface")
 # Wait for the adapter to drop so a stale "Up" is not mistaken for the reconnect.
 for ($i = 0; $i -lt $attempts; $i++) {
     Start-Sleep -Seconds $pauseSeconds
     if ((Get-NetAdapter -Name $interface -ErrorAction SilentlyContinue).Status -ne 'Up') { break }
 }
 
-$null = & netsh wlan connect name="$profileName" interface="$interface" 2>&1
+$null = Invoke-Native 'netsh' @('wlan', 'connect', "name=$profileName", "interface=$interface")
 
 $status = $null
 for ($i = 0; $i -lt $attempts; $i++) {

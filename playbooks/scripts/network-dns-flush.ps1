@@ -5,6 +5,20 @@
 # that the cache was not flushed here.
 $ErrorActionPreference = 'Stop'
 
+# Runs a native tool and returns its exit code. Its output is dropped. Stderr is merged, so the
+# preference is relaxed: under 'Stop', Windows PowerShell 5.1 turns any stderr line into a
+# terminating error.
+function Invoke-Native([string]$Name, [string[]]$Arguments) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $Name @Arguments 2>&1 | Out-Null
+        return $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+}
+
 $flushed = $false
 try {
     Clear-DnsClientCache
@@ -15,12 +29,12 @@ try {
 }
 
 if (-not $flushed) {
-    $null = & ipconfig /flushdns 2>&1
-    if ($LASTEXITCODE -eq 0) {
+    $code = Invoke-Native 'ipconfig' @('/flushdns')
+    if ($code -eq 0) {
         $flushed = $true
         Write-Output 'DNS cache flushed (ipconfig /flushdns)'
     } else {
-        Write-Output "ipconfig /flushdns did not run (exit $LASTEXITCODE)"
+        Write-Output "ipconfig /flushdns did not run (exit $code)"
     }
 }
 
