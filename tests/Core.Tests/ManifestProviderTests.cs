@@ -18,7 +18,10 @@ public sealed class ManifestProviderTests
                 World.Playbook("bad.extension", 60, true, World.Local("Run", "good.sh")),
                 World.Playbook("bad.missing", 60, true, World.Local("Run", "absent.ps1")),
                 World.Playbook("bad.noscript", 60, true, new PlaybookStep("Run", RunKind.Local)),
-                World.Playbook("bad.task", 60, true, new PlaybookStep("Run", RunKind.Task, "good.ps1")),
+                World.Playbook("good.task", 60, true, World.NetworkReset("Reset")),
+                World.Playbook("bad.task.script", 60, true, new PlaybookStep("Run", RunKind.Task, "good.ps1")),
+                World.Playbook("bad.task.action", 60, true, new PlaybookStep("Run", RunKind.Task, Action: "printer.queue")),
+                World.Playbook("bad.task.params", 60, true, new PlaybookStep("Run", RunKind.Task, Params: new Dictionary<string, string> { ["a"] = "b" })),
                 World.Playbook("bad.noaction", 60, false, new PlaybookStep("Act", RunKind.Rewst)),
                 World.Playbook("bad.nosteps", 60, true),
             ],
@@ -36,7 +39,7 @@ public sealed class ManifestProviderTests
         var result = await world.Manifest().LoadAsync(rewstReachable: true);
 
         Assert.Equal(ManifestSource.Online, result.Source);
-        Assert.Equal(["good.local", "good.offline", "good.rewst"], result.Playbooks.Select(p => p.Id));
+        Assert.Equal(["good.local", "good.offline", "good.rewst", "good.task"], result.Playbooks.Select(p => p.Id));
         Assert.True(File.Exists(world.CachePath));
         Assert.False(File.Exists(world.CachePath + ".tmp"));
     }
@@ -52,8 +55,8 @@ public sealed class ManifestProviderTests
         var knownOffline = await world.Manifest().LoadAsync(rewstReachable: false);
 
         Assert.Equal(ManifestSource.Cache, unreachable.Source);
-        Assert.Equal(["good.offline"], unreachable.Playbooks.Select(p => p.Id));
-        Assert.Equal(["good.offline"], knownOffline.Playbooks.Select(p => p.Id));
+        Assert.Equal(["good.offline", "good.task"], unreachable.Playbooks.Select(p => p.Id));
+        Assert.Equal(["good.offline", "good.task"], knownOffline.Playbooks.Select(p => p.Id));
     }
 
     [Fact]

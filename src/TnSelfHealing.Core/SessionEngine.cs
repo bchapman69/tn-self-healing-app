@@ -11,6 +11,7 @@ public sealed class SessionEngine(
     IRewstClient client,
     ISignatureVerifier verifier,
     IScriptRunner runner,
+    INetworkResetTask networkReset,
     ILogMeInLauncher launcher,
     OfflineQueue queue,
     TimeProvider time,
@@ -353,6 +354,8 @@ public sealed class SessionEngine(
                 return await RunLocalAsync(step, cancellationToken);
             case RunKind.Rewst:
                 return await RunRewstActionAsync(step, cancellationToken);
+            case RunKind.Task:
+                return await RunNetworkResetAsync(cancellationToken);
             default:
                 return StepResult.Fail("", "this kind of step is not supported");
         }
@@ -396,6 +399,27 @@ public sealed class SessionEngine(
         {
             _log.Info($"Script '{step.Script}' could not be run ({ex.GetType().Name}).");
             return StepResult.Fail("", "the script could not be started");
+        }
+    }
+
+    // Local, so it runs with Rewst unreachable; that is what the network playbook is for.
+    private async Task<StepResult> RunNetworkResetAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await networkReset.RunAsync(cancellationToken);
+            return result.ExitCode == 0
+                ? StepResult.Success(result.Output)
+                : StepResult.Fail(result.Output, $"the network reset exited with code {result.ExitCode}");
+        }
+        catch (NetworkResetException ex)
+        {
+            return StepResult.Fail("", ex.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.Info($"The network reset task could not be run ({ex.GetType().Name}).");
+            return StepResult.Fail("", "the network reset could not be run");
         }
     }
 
