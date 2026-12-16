@@ -82,6 +82,20 @@ public sealed class RewstClientTests
     }
 
     [Fact]
+    public async Task The_same_requestId_from_another_device_opens_a_new_session()
+    {
+        using var mock = new TestMock();
+        var request = TestMock.StartRequest(requestId: "same-id");
+
+        var first = await mock.Client().StartSessionAsync(request);
+        var other = await mock.Client(TestMock.SecondToken).StartSessionAsync(request);
+
+        Assert.NotEqual(first.SessionId, other.SessionId);
+        Assert.NotEqual(first.TicketId, other.TicketId);
+        Assert.Equal(first, await mock.Client().StartSessionAsync(request));
+    }
+
+    [Fact]
     public async Task A_session_start_without_a_requestId_is_refused()
     {
         using var mock = new TestMock();
