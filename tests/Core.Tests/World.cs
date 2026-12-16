@@ -107,6 +107,42 @@ public sealed class RecordingLauncher : ILogMeInLauncher
     }
 }
 
+/// <summary>
+/// Stands in for the SYSTEM task, the one boundary a step of kind task crosses. It answers with a set
+/// result or exception, or hangs until cancelled the way a task that never finishes would.
+/// </summary>
+public sealed class FakeNetworkReset : INetworkResetTask
+{
+    public ScriptResult Result { get; set; } = new(0, "reset ok");
+
+    public Exception? Throws { get; set; }
+
+    public bool Hang { get; set; }
+
+    public int Runs { get; private set; }
+
+    public bool Cancelled { get; private set; }
+
+    public async Task<ScriptResult> RunAsync(CancellationToken cancellationToken)
+    {
+        Runs++;
+        if (Hang)
+        {
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                Cancelled = true;
+                throw;
+            }
+        }
+
+        return Throws is null ? Result : throw Throws;
+    }
+}
+
 /// <summary>Everything an engine test needs: the mock, a client over it, scripts, queue, clock.</summary>
 public sealed class World : IDisposable
 {
@@ -151,10 +187,11 @@ public sealed class World : IDisposable
     public SessionEngine Engine(
         IRewstClient? client = null,
         IScriptRunner? runner = null,
+        INetworkResetTask? networkReset = null,
         OfflineQueue? queue = null,
         ISignatureVerifier? verifier = null,
         TimeProvider? time = null) =>
-        new(client ?? Client(), verifier ?? Verifier, runner ?? new ProcessScriptRunner("/bin/sh", []), Launcher, queue ?? Queue, time ?? Time, ScriptsDir);
+        new(client ?? Client(), verifier ?? Verifier, runner ?? new ProcessScriptRunner("/bin/sh", []), networkReset ?? new FakeNetworkReset(), Launcher, queue ?? Queue, time ?? Time, ScriptsDir);
 
     public ManifestProvider Manifest(IRewstClient? client = null) =>
         new(client ?? Client(), CachePath, ScriptsDir, AppVersion);
@@ -187,6 +224,8 @@ public sealed class World : IDisposable
         new(id, id + " label", "Other", offline, timeoutSec, new CwClassification("Break-Fix", "Other", "Other"), steps.ToList());
 
     public static PlaybookStep Local(string say, string script) => new(say, RunKind.Local, script);
+
+    public static PlaybookStep NetworkReset(string say) => new(say, RunKind.Task);
 
     public static PlaybookStep RewstAction(string say, string action, Dictionary<string, string>? parameters = null) =>
         new(say, RunKind.Rewst, Action: action, Params: parameters);

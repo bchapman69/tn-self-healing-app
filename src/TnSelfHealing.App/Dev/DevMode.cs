@@ -24,6 +24,7 @@ internal static class DevMode
             log,
             new DevVerifier(),
             new DevRunner(),
+            new DevNetworkReset(log),
             new DevLauncher(log),
             allowInsecureHttp: true,
             new DevPrefill());
@@ -44,6 +45,16 @@ internal sealed class DevRunner : IScriptRunner
         var name = Path.GetFileName(path);
         var exit = name.Contains("fail", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
         return Task.FromResult(new ScriptResult(exit, $"dev run of {name}"));
+    }
+}
+
+/// <summary>Logs instead of starting the SYSTEM task, and succeeds.</summary>
+internal sealed class DevNetworkReset(IAppLog log) : INetworkResetTask
+{
+    public Task<ScriptResult> RunAsync(CancellationToken cancellationToken)
+    {
+        log.Info("Dev mode: the network reset task would run here.");
+        return Task.FromResult(new ScriptResult(0, "dev run of the network reset"));
     }
 }
 

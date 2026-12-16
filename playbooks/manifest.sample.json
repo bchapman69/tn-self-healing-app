@@ -25,6 +25,19 @@
       "steps": [
         { "say": "Collecting diagnostics", "run": "local", "script": "diag-collect.ps1" }
       ]
+    },
+    {
+      "id": "network.basic",
+      "label": "No internet or network",
+      "category": "Network",
+      "offline": true,
+      "timeoutSec": 120,
+      "cw": { "type": "Break-Fix", "subType": "Network", "item": "Internet - Connectivity" },
+      "steps": [
+        { "say": "Clearing the DNS cache", "run": "local", "script": "network-dns-flush.ps1" },
+        { "say": "Reconnecting Wi-Fi", "run": "local", "script": "network-wifi-reconnect.ps1" },
+        { "say": "Resetting the network adapter", "run": "task" }
+      ]
     }
   ]
 }

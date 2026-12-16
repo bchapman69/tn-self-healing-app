@@ -118,8 +118,16 @@ public sealed class ManifestProvider(
                     }
 
                     break;
+                case RunKind.Task:
+                    // The task is fixed, so a step that names a script, an action or parameters is not one we wrote.
+                    if (step.Script is not null || step.Action is not null || step.Params is not null)
+                    {
+                        return $"step '{step.Say}' is a task step but carries a script, action or params";
+                    }
+
+                    break;
                 default:
-                    return $"step '{step.Say}' uses run '{step.Run.ToString().ToLowerInvariant()}', which is not supported";
+                    return $"step '{step.Say}' uses an unknown run kind";
             }
         }
 

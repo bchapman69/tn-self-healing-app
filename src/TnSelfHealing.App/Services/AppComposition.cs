@@ -7,6 +7,9 @@ namespace TnSelfHealing.App.Services;
 /// <summary>Wires the real services together from the device settings.</summary>
 public static class AppComposition
 {
+    /// <summary>The scheduled task the installer registers; installer/Install-TnSelfHealing.ps1 uses the same name.</summary>
+    public const string NetworkResetTaskName = "TN Self Healing Network Reset";
+
     public static AppDependencies Create()
     {
         var paths = AppPaths.Default();
@@ -33,6 +36,9 @@ public static class AppComposition
                 ? new AuthenticodeSignatureVerifier(PinnedThumbprints.Value.Split(';', StringSplitOptions.RemoveEmptyEntries))
                 : new RefusingVerifier();
             IScriptRunner runner = ProcessScriptRunner.WindowsPowerShell();
+            INetworkResetTask networkReset = OperatingSystem.IsWindows()
+                ? new ScheduledTaskNetworkReset(NetworkResetTaskName, paths.NetworkResetLog)
+                : new RefusingNetworkReset();
 
             return Build(
                 settings,
@@ -40,6 +46,7 @@ public static class AppComposition
                 log,
                 verifier,
                 runner,
+                networkReset,
                 settings is null ? new RefusingLauncher() : new LogMeInLauncher(settings.LogMeInPath),
                 allowInsecureHttp: false,
                 new WindowsContactPrefill());
@@ -54,6 +61,7 @@ public static class AppComposition
                 log,
                 new RefusingVerifier(),
                 new RefusingRunner(),
+                new RefusingNetworkReset(),
                 new RefusingLauncher(),
                 allowInsecureHttp: false,
                 new WindowsContactPrefill());
@@ -70,6 +78,7 @@ public static class AppComposition
         IAppLog log,
         ISignatureVerifier verifier,
         IScriptRunner runner,
+        INetworkResetTask networkReset,
         ILogMeInLauncher launcher,
         bool allowInsecureHttp,
         IContactPrefill prefill)
@@ -90,7 +99,7 @@ public static class AppComposition
                     client,
                     new ManifestProvider(client, paths.ManifestCache, paths.Scripts, new Version(version.Major, version.Minor, Math.Max(version.Build, 0)), log),
                     queue,
-                    () => new SessionEngine(client, verifier, runner, launcher, queue, TimeProvider.System, paths.Scripts, log),
+                    () => new SessionEngine(client, verifier, runner, networkReset, launcher, queue, TimeProvider.System, paths.Scripts, log),
                     launcher);
             }
             catch (Exception ex) when (ex is ArgumentException or UriFormatException)
@@ -127,5 +136,11 @@ public static class AppComposition
     {
         public Task<ScriptResult> RunAsync(string path, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Scripts cannot run on a PC that is not set up.");
+    }
+
+    private sealed class RefusingNetworkReset : INetworkResetTask
+    {
+        public Task<ScriptResult> RunAsync(CancellationToken cancellationToken) =>
+            throw new NetworkResetException("the network reset task is not available on this PC");
     }
 }
